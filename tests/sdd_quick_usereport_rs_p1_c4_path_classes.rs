@@ -103,11 +103,11 @@ fn each_delta_path_falls_into_exactly_one_class_first_match_wins() {
         ("tests/x/y.rs", false, &["full tests/x/y.rs"]),
         ("tests/data.json", false, &["full tests/data.json"]),
         ("tests/x/README.md", false, &["full tests/x/README.md"]),
-        // data (full in Phase 1)
-        ("README.md", false, &["full README.md"]),
-        ("docs/arch.txt", false, &["full docs/arch.txt"]),
-        ("skills/a/SKILL.md", false, &["full skills/a/SKILL.md"]),
-        ("sub/docs/note.md", false, &["full sub/docs/note.md"]),
+        // data: no file here reads them, so the reader scan (Phase 2) selects nothing
+        ("README.md", false, &["nothing selected"]),
+        ("docs/arch.txt", false, &["nothing selected"]),
+        ("skills/a/SKILL.md", false, &["nothing selected"]),
+        ("sub/docs/note.md", false, &["nothing selected"]),
         // full
         ("src/lib.rs", false, &["full src/lib.rs"]),
         ("LICENSE", false, &["full LICENSE"]),

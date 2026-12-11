@@ -67,3 +67,56 @@ harness-quick: could not check: base deadbeef does not resolve to a commit
 error: recipe `harness-quick` failed on line 32 with exit code 2
 exit 2
 ```
+
+## Phase 2 — Reader scan for Markdown and data files
+
+### Criteria
+
+| id | criterion | status | test file |
+|----|-----------|--------|-----------|
+| C1 | Req 9: data path selected by reader scan over tracked+untracked `*.rs` in `src/`,`tests/`; fixed strings; `//` lines ignored; path boundary; parent dir + `/` (not root, not grandparent); `tests/<stem>.rs` → test `<stem>`, `src/` → full; no match → nothing | green | tests/sdd_quick_usereport_rs_p2_c1_reader_scan_comments_and_grandparent.rs |
+| C2 | Req 10: data path named by another tracked file (git grep -I -F, minus block files, src/tests `*.rs`, the path itself; boundary rule) → full; changed and deleted; full wins over 9 | green | tests/sdd_quick_usereport_rs_p2_c2_data_path_named_by_tracked_file.rs |
+| C3 | Req 11: `TREE_READERS` space-separated stem list in the script, empty today; every data path also selects each listed target | green | tests/sdd_quick_usereport_rs_p2_c3_tree_readers.rs |
+| C4 | `tests/reads.rs` has `include_str!("../skills/a/SKILL.md")`, `skills/a/SKILL.md` changes → `--plan` prints `test reads`, no `full` line | green | tests/sdd_quick_usereport_rs_p2_c4_include_str_reader_selects_test.rs |
+| C5 | `tests/reads.rs` names `docs/schemas/`, `docs/schemas/x.json` changes → `--plan` prints `test reads` | green | tests/sdd_quick_usereport_rs_p2_c5_directory_named_by_test_selects_reader.rs |
+| C6 | nobody names `docs/notes.md` or `docs/`, it changes → `--plan` prints `nothing selected` | green | tests/sdd_quick_usereport_rs_p2_c6_unnamed_data_path_nothing_selected.rs |
+| C7 | only mention of `docs/notes.md` is a `// docs/notes.md` comment line in a test → `nothing selected` | green | tests/sdd_quick_usereport_rs_p2_c7_comment_only_mention_nothing_selected.rs |
+| C8 | a test names `NOTES.md.bak`, nobody names `NOTES.md`, root `NOTES.md` changes → `nothing selected` | green | tests/sdd_quick_usereport_rs_p2_c8_root_level_data_path_no_parent_rule.rs |
+| C9 | `src/x.rs` has `include_str!("../docs/t.md")`, `docs/t.md` changes → `--plan` prints `full docs/t.md` | already_implemented | tests/sdd_quick_usereport_rs_p2_c9_src_reader_full.rs |
+| C10 | tracked `CLAUDE.md` names `docs/architecture.md`, it is changed or deleted → `--plan` prints `full docs/architecture.md` | already_implemented | tests/sdd_quick_usereport_rs_p2_c10_named_by_claude_md_full.rs |
+| C11 | `README.md` changes, only `.harness/` or `specs/handoff/` files name it → no full contract | green | tests/sdd_quick_usereport_rs_p2_c11_block_files_naming_data_path_select_nothing.rs |
+| C12 | a test reads `README.md`, `README.md` changes, real run → stub cargo runs `test ... --test <stem>`, exit 0 | green | tests/sdd_quick_usereport_rs_p2_c12_readme_reader.rs |
+| C13 | tree-reader list holds `walk`, any data path changes → `--plan` prints `test walk` | green | tests/sdd_quick_usereport_rs_p2_c13_tree_readers_walk.rs |
+| C14 | `tests/reads.rs` and tracked `CLAUDE.md` both name `docs/a.md`, it changes → `--plan` prints `full docs/a.md`, real run calls only `just harness-verify` | already_implemented | tests/sdd_quick_usereport_rs_p2_c14_data_path_named_by_tracked_file_full.rs |
+| C15 | deleted `docs/gone.md` named only by `tests/reads.rs` → `--plan` prints `test reads` | green | tests/sdd_quick_usereport_rs_p2_c15_deleted_data_path_reader.rs |
+| C16 | changed `tests/foo.rs` and changed `skills/a/SKILL.md` read by `tests/reads.rs` → `--plan` prints `test foo` and `test reads`, no `full` line | green | tests/sdd_quick_usereport_rs_p2_c16_changed_test_and_read_data.rs |
+
+### Runs
+
+| group | coder runs | green by | tokens | seconds |
+|-------|-----------|----------|--------|---------|
+| G1 | 3 | sonnet | 37514 | 82 |
+
+The coder reached green on run 3 by giving `//` comment lines a parent-rule exception, against Req 9, because the C5 test placed its only mention of `docs/schemas/` in a `//` line. Agent decision (`quick-usereport-rs/triage-1`): the exception was removed and the C5 test now names `docs/schemas/` in a code line. Three Phase 1 tests pinned the Phase 1 interim rule (a data path selects full, Req 4) and were updated: c3 and c24 use non-data paths under `assets/` for their NUL-safety cases, and c4 expects `nothing selected` for unread data paths.
+
+### Reader
+
+none: review reads this range
+
+### Behavioural verification
+
+```
+$ sh scripts/harness-quick.sh --plan HEAD        # delta: script, p1/p2 tests, report
+full scripts/harness-quick.sh
+test sdd_quick_usereport_rs_p1_c24_untracked_path_with_space
+test sdd_quick_usereport_rs_p1_c3_nul_safe_delta
+test sdd_quick_usereport_rs_p1_c4_path_classes
+test sdd_quick_usereport_rs_p2_c5_directory_named_by_test_selects_reader
+exit 0
+$ printf 'probe\n' > docs/zz-probe-p2.md; sh scripts/harness-quick.sh --plan HEAD | grep -v '^test sdd_quick'
+full scripts/harness-quick.sh
+test sdd_version_2_phase6        # reads docs/schemas/..., the parent rule hits docs/
+exit 0
+```
+
+`TREE_READERS=` is empty (`scripts/harness-quick.sh:21`).

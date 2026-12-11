@@ -1,6 +1,6 @@
 //! Tests for SDD `specs/features/quick-usereport-rs/spec.md` Phase 1, criterion 24.
-//! GIVEN an untracked `docs/my notes.md` WHEN `--plan <base>` runs
-//! THEN it prints `full docs/my notes.md` (exactly, space preserved).
+//! GIVEN an untracked `assets/my notes.txt` WHEN `--plan <base>` runs
+//! THEN it prints `full assets/my notes.txt` (exactly, space preserved).
 
 use std::path::Path;
 use std::process::Command;
@@ -54,8 +54,8 @@ fn untracked_path_with_space_plans_full_line_verbatim() {
     git(&repo, &["commit", "-q", "-m", "base"]);
     let base = git(&repo, &["rev-parse", "HEAD"]);
 
-    std::fs::create_dir_all(repo.join("docs")).unwrap();
-    std::fs::write(repo.join("docs/my notes.md"), "notes\n").unwrap();
+    std::fs::create_dir_all(repo.join("assets")).unwrap();
+    std::fs::write(repo.join("assets/my notes.txt"), "notes\n").unwrap();
 
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
     let out = Command::new("sh")
@@ -71,5 +71,5 @@ fn untracked_path_with_space_plans_full_line_verbatim() {
         out.status.code(),
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "full docs/my notes.md\n");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "full assets/my notes.txt\n");
 }

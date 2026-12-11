@@ -5,7 +5,10 @@
 # untracked, non-ignored files). A delta that touches anything outside tests/<name>.rs selects the
 # whole contract (`just harness-verify`); a delta of changed test files only selects `cargo fmt`,
 # `cargo clippy` and `cargo test` for those test targets. Paths under .harness/, .adlc/ and specs/
-# select nothing. With --plan the selection is printed and no tool runs.
+# select nothing. A Markdown path, or one under docs/ or skills/, runs the test targets whose source
+# names it or its parent directory; it runs the full contract when src/ or another tracked file
+# names it, and nothing when no file names it. TREE_READERS lists test targets that read the whole
+# tree. With --plan the selection is printed and no tool runs.
 #
 # Exit codes: 0 green (or nothing selected), 1 refused (a check failed), 2 could not check.
 #
@@ -13,6 +16,9 @@
 # the documented exception to the "always through just" rule in CLAUDE.md.
 
 export LC_ALL=C
+
+# space-separated test stems that read the whole tree; every data path also selects them
+TREE_READERS=
 
 # The coreutils may live outside a minimal PATH (macOS keeps them in /usr/bin).
 command -v mktemp >/dev/null 2>&1 || PATH=$PATH:/usr/bin:/bin
@@ -49,8 +55,88 @@ if [ "$(tr -dc '\n' < "$tmp/raw" | wc -c)" -gt 0 ]; then
 fi
 tr '\0' '\n' < "$tmp/raw" | awk '!seen[$0]++' > "$tmp/delta"
 
+git ls-files --cached --others --exclude-standard -z -- 'src/*.rs' 'tests/*.rs' > "$tmp/rraw" 2>/dev/null ||
+    cnc "cannot list the source files"
+if [ "$(tr -dc '\n' < "$tmp/rraw" | wc -c)" -gt 0 ]; then
+    cnc "path contains a newline"
+fi
+tr '\0' '\n' < "$tmp/rraw" > "$tmp/readers"
+
 : > "$tmp/full"
 : > "$tmp/stems"
+
+# data PATH: select the test targets that read a data path, or the full contract if a tracked file
+# other than a test target names it. Full wins.
+data() {
+    git grep -I -F -h --no-color -e "$1" -- . ':(exclude).harness/' ':(exclude).adlc/' ':(exclude)specs/' \
+        ':(exclude,glob)src/**/*.rs' ':(exclude,glob)tests/**/*.rs' ":(exclude,literal)$1" \
+        > "$tmp/named" </dev/null
+    [ $? -le 1 ] || cnc "git grep failed"
+    named=$(needle=$1 awk '
+        function bound(line, n,    rest, i, c) {
+            rest = line
+            while ((i = index(rest, n)) > 0) {
+                c = substr(rest, i + length(n), 1)
+                if (c == "" || c !~ /[A-Za-z0-9_.-]/) return 1
+                rest = substr(rest, i + 1)
+            }
+            return 0
+        }
+        bound($0, ENVIRON["needle"]) { print "hit"; exit }
+    ' "$tmp/named") || cnc "awk failed"
+    if [ -n "$named" ]; then
+        printf '%s\n' "$1" >> "$tmp/full"
+        return
+    fi
+
+    parent=
+    case $1 in
+        */*) parent=${1%/*} ;;
+    esac
+    needle=$1 parent=$parent awk '
+        function bound(line, n,    rest, i, c) {
+            rest = line
+            while ((i = index(rest, n)) > 0) {
+                c = substr(rest, i + length(n), 1)
+                if (c == "" || c !~ /[A-Za-z0-9_.-]/) return 1
+                rest = substr(rest, i + 1)
+            }
+            return 0
+        }
+        BEGIN { n = ENVIRON["needle"]; par = ENVIRON["parent"] }
+        {
+            f = $0
+            hit = 0
+            while (!hit && (getline line < f) > 0) {
+                if (line ~ /^[ \t]*\/\//) continue
+                if (bound(line, n) || (par != "" && index(line, par "/") > 0)) hit = 1
+            }
+            close(f)
+            if (hit) print f
+        }
+    ' "$tmp/readers" > "$tmp/hits" || cnc "awk failed"
+
+    hitfull=0
+    : > "$tmp/hitstems"
+    while IFS= read -r f; do
+        case $f in
+            src/*) hitfull=1 ;;
+            # a nested test file is not a tests/<stem>.rs target, so it runs the full contract
+            tests/*/*) hitfull=1 ;;
+            tests/*.rs)
+                f=${f#tests/}
+                printf '%s\n' "${f%.rs}" >> "$tmp/hitstems"
+                ;;
+        esac
+    done < "$tmp/hits"
+    if [ "$hitfull" -eq 1 ]; then
+        printf '%s\n' "$1" >> "$tmp/full"
+    else
+        cat "$tmp/hitstems" >> "$tmp/stems"
+    fi
+}
+
+seen_data=0
 while IFS= read -r p; do
     case $p in
         .harness/* | .adlc/* | specs/*) ;;
@@ -64,10 +150,19 @@ while IFS= read -r p; do
             fi
             ;;
         tests/*) printf '%s\n' "$p" >> "$tmp/full" ;;
-        *.md | docs/* | skills/*) printf '%s\n' "$p" >> "$tmp/full" ;;
+        *.md | docs/* | skills/*)
+            data "$p"
+            seen_data=1
+            ;;
         *) printf '%s\n' "$p" >> "$tmp/full" ;;
     esac
 done < "$tmp/delta"
+
+if [ "$seen_data" -eq 1 ]; then
+    for s in $TREE_READERS; do
+        printf '%s\n' "$s" >> "$tmp/stems"
+    done
+fi
 
 sort -u "$tmp/stems" > "$tmp/targets"
 

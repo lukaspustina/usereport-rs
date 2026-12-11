@@ -64,7 +64,7 @@ fn changed_file_under_directory_named_by_a_test_selects_only_that_test() {
     write(
         &repo,
         "tests/reads.rs",
-        "// reads the schemas in docs/schemas/ at run time\nfn main() {}\n",
+        "const SCHEMAS: &str = \"../docs/schemas/\";\nfn main() {}\n",
     );
     write(&repo, "docs/schemas/x.json", "{}\n");
     git(&repo, &["add", "-A"]);

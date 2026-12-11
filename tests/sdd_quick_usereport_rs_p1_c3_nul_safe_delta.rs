@@ -38,8 +38,8 @@ fn scratch() -> tempfile::TempDir {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/harness-quick.sh");
     fs::create_dir_all(d.join("scripts")).unwrap();
     fs::copy(&script, d.join("scripts/harness-quick.sh")).expect("copy script");
-    write(d, "docs/kept notes.md", "a\n");
-    write(d, "docs/gone ü.md", "a\n");
+    write(d, "assets/kept notes.txt", "a\n");
+    write(d, "assets/gone ü.txt", "a\n");
     git(d, &["add", "-A"]);
     git(d, &["commit", "-q", "-m", "base"]);
     td
@@ -69,27 +69,27 @@ fn delta_is_read_nul_safe_and_newline_paths_are_refused() {
     let cases: Vec<(&str, Setup, i32, &str)> = vec![
         (
             "untracked path with space",
-            |d| write(d, "docs/my notes.md", "x\n"),
+            |d| write(d, "assets/my notes.txt", "x\n"),
             0,
-            "full docs/my notes.md\n",
+            "full assets/my notes.txt\n",
         ),
         (
             "untracked non-ASCII path",
-            |d| write(d, "docs/näme ü.md", "x\n"),
+            |d| write(d, "assets/näme ü.txt", "x\n"),
             0,
-            "full docs/näme ü.md\n",
+            "full assets/näme ü.txt\n",
         ),
         (
             "uncommitted edit of tracked path with space",
-            |d| write(d, "docs/kept notes.md", "changed\n"),
+            |d| write(d, "assets/kept notes.txt", "changed\n"),
             0,
-            "full docs/kept notes.md\n",
+            "full assets/kept notes.txt\n",
         ),
         (
             "uncommitted deletion of tracked non-ASCII path",
-            |d| fs::remove_file(d.join("docs/gone ü.md")).unwrap(),
+            |d| fs::remove_file(d.join("assets/gone ü.txt")).unwrap(),
             0,
-            "full docs/gone ü.md\n",
+            "full assets/gone ü.txt\n",
         ),
         ("empty delta", |_| {}, 0, "nothing selected\n"),
         (
