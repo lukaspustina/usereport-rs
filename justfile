@@ -27,6 +27,10 @@ default: harness-verify
 # What the ADLC gate runs: fmt-check, clippy, the whole suite. No network.
 harness-verify: lint test
 
+# Narrowest checks covering the delta from <base>; exit 0 green, 1 refused, 2 could not check.
+harness-quick base:
+    scripts/harness-quick.sh {{base}}
+
 # rustup if it is missing, the toolchain rust-toolchain.toml pins (rustfmt and clippy with it), and
 # the cargo tools the contract and `check` call beyond it, pinned, into ~/.cargo/bin.
 
