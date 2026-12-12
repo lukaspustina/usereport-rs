@@ -1,7 +1,8 @@
 # Spec: harness-quick recipe for usereport-rs
 
-Status: Ready for Implementation
+Status: Done
 Created: 2026-12-11
+Finished: 2026-12-11
 
 ## Goal
 

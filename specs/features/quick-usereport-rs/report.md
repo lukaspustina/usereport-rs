@@ -120,3 +120,7 @@ exit 0
 ```
 
 `TREE_READERS=` is empty (`scripts/harness-quick.sh:21`).
+
+### Checks to build
+
+- A `tests/*.rs` that calls `read_dir`, `WalkDir` or `walkdir` while its stem is missing from `TREE_READERS` in `scripts/harness-quick.sh`; check in a test file `tests/harness_quick_tree_readers.rs`.
